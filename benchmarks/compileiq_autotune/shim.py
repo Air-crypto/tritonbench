@@ -62,13 +62,18 @@ def extract_performance_metric(output):
     # "NCCL INFO ENV/Plugin: Could not find: libnccl-env.so"
     # "NCCL INFO ENV/Plugin: Closing env plugin ncclEnvDefault"
     # Error messages. These are not related to benchmarking and is safe to bypass.
-    last_line = [x for x in output.stdout.splitlines() if "NCCL INFO ENV/Plugin" not in x and "ncclEnvDefault" not in x][-1]
+    lines = [x for x in output.stdout.splitlines() if "NCCL INFO ENV/Plugin" not in x and "ncclEnvDefault" not in x]
+    if not lines:
+        # Tritonbench exits 0 without printing a metric when the benchmarked
+        # kernel fails to build or run, e.g. under a bad set of ptxas controls.
+        raise RuntimeError("Tritonbench produced no metric on stdout")
+    last_line = lines[-1]
     # return the first metric
     if "," in last_line:
         return float(last_line.split(",")[0].strip())
     return float(last_line.split()[-1])
 
-def truncate_output(output, limit=128):
+def truncate_output(output, limit=int(os.environ.get("TRITONBENCH_COMPILEIQ_LOG_CHARS", "2048"))):
     # subprocess.TimeoutExpired may carry stdout/stderr as None.
     if not output:
         return ""
